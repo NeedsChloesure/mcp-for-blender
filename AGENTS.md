@@ -27,15 +27,15 @@ listed below.
 
 - Remotes: `origin` = `git@github.com:NeedsChloesure/mcp-for-blender.git` (this fork),
   `upstream` = `https://github.com/ahujasid/blender-mcp.git`.
-- Version follows upstream: `pyproject.toml` is `2.4.0` and the addon protocol is `14` at the
+- Version follows upstream: `pyproject.toml` is `2.5.0` and the addon protocol is `14` at the
   time of writing. Keep the version equal to the upstream release merged into `main`; the
   sync workflow compares the two to decide when to open a PR. The protocol is this fork's own:
-  it stayed at `14` through the 2.3.0 and 2.4.0 merges because the addon's command surface
-  didn't change, while upstream's `16`/`17` count generator and image/video commands this fork
-  removes.
+  it stayed at `14` through the 2.3.0, 2.4.0 and 2.5.0 merges because the addon's command
+  surface didn't change, while upstream's `16`-`18` count generator, image/video and Premium
+  credit commands this fork removes.
 - **Licence:** from 2.4.0 the combined work is GPL-3.0-or-later (`LICENSE`), following
-  upstream's 2.4.0 relicence. `LICENSE-MIT` keeps the MIT terms for releases up to 2.3.4 and
-  the contributions made under them. Do not relabel the tree MIT.
+  upstream's 2.4.0 relicence. 2.5.0 does not change the terms. `LICENSE-MIT` keeps the MIT terms
+  for releases up to 2.3.4 and the contributions made under them. Do not relabel the tree MIT.
 - Not published to PyPI. Installation is covered in the README section "Installing this fork".
 
 ---
@@ -133,6 +133,8 @@ drops both: the `#region Images and video` in the addon, its `get_media_status` 
 `create_media_job` / `poll_media_job` / `save_media_result` commands, `CONTROL_VIDEO` in
 `blender_scripts.py`, the server's media tools and helpers, and `tests/test_media.py`. They are
 the same paid, vendor-API generation surface as the 3D generators, and Premium is gone here.
+2.5.0's Premium-credits plumbing, the fal CDN upload change and `tests/test_premium_guidance.py`
+are dropped the same way.
 
 ---
 
@@ -252,6 +254,7 @@ rows, sections, examples, credentials and environment variables.
 | `64560a9` | 2026-10-25 | Resolves the upstream 2.2.0 merge (keeps Meshy, no Premium/Tripo) |
 | — | 2026-11-16 | Resolves the upstream 2.3.0 merge (bind address + render default kept; generators, World Labs and the Claude plugin dropped) |
 | — | 2026-12-06 | Resolves the upstream 2.4.0 merge (GPL relicence and the bug fixes kept; image/video generators, `.codex/` relay and the Claude plugin dropped) |
+| — | 2026-12-06 | Merges upstream 2.5.0 (Premium credits only: version and licence carried, no fork-relevant code) |
 
 ---
 

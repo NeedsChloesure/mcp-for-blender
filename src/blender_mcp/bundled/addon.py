@@ -1,5 +1,6 @@
 # MCP for Blender — this fork: https://github.com/NeedsChloesure/mcp-for-blender
 # Originally created by Siddharth Ahuja © 2025
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 import re
 import bpy
@@ -7,6 +8,7 @@ import mathutils
 import json
 import threading
 import socket
+import select
 import ipaddress
 import queue
 import time
@@ -38,6 +40,12 @@ bl_info = {
     "doc_url": "https://github.com/NeedsChloesure/mcp-for-blender",
     "category": "Interface",
 }
+
+# Blender deletes bl_info from an add-on that is loaded as an extension (it
+# reads blender_manifest.toml instead), so code that runs after import must
+# read the name and version from these, not from bl_info.
+ADDON_NAME = bl_info["name"]
+ADDON_VERSION = tuple(bl_info["version"])
 
 # Keep in sync with blender_mcp.addon_manager.EXPECTED_ADDON_PROTOCOL_VERSION.
 ADDON_PROTOCOL_VERSION = 14
@@ -108,8 +116,13 @@ def _blendermcp_ensure_server_running():
         return None
 
     if server is not None and server.running:
-        scene.blendermcp_server_running = True
-        return None
+        if server.is_serving():
+            scene.blendermcp_server_running = True
+            return None
+        # Flagged running, but its listener thread or drain timer is gone, so
+        # it accepts nothing. Tear it down and start it again below.
+        print("BlenderMCP: server was marked running but wasn't serving; restarting it.")
+        server.stop()
 
     try:
         host = _blendermcp_bind_address()
@@ -297,7 +310,7 @@ POLYHAVEN_API_BASE = "https://api.polyhaven.com"
 # because Poly Pizza sends that one too.
 POLYHAVEN_HEADERS = dict(REQ_HEADERS)
 POLYHAVEN_HEADERS["User-Agent"] = (
-    "blender-mcp/" + ".".join(str(part) for part in bl_info["version"])
+    "blender-mcp/" + ".".join(str(part) for part in ADDON_VERSION)
     + " (+https://github.com/NeedsChloesure/mcp-for-blender)"
 )
 
@@ -1178,6 +1191,43 @@ def _object_detail(obj):
     return detail
 
 
+# read_factory_settings resets preferences, which disables this add-on: its
+# server stops and the handlers that would restart it are removed, so the
+# socket stays closed until someone clicks Connect again (#437).
+_FACTORY_RESET_RE = re.compile(r"\bread_factory_settings\b")
+FACTORY_RESET_MESSAGE = (
+    "bpy.ops.wm.read_factory_settings() is refused: it resets Blender's preferences, "
+    "which disables the MCP for Blender add-on and closes this connection for good. "
+    "To start from an empty scene, use bpy.ops.wm.read_homefile(use_empty=True)."
+)
+
+
+@contextmanager
+def _script_context():
+    """The context a script would have if run from the 3D Viewport.
+
+    Commands run from a timer, where bpy.context has no area or region and, on
+    some setups (xvfb), no window either. Operators that poll for one then
+    fail, and bpy.context.object can be missing (#429).
+    """
+    override = {}
+    with suppress(Exception):
+        if hasattr(bpy.context, "temp_override"):
+            window = bpy.context.window or bpy.context.window_manager.windows[0]
+            override["window"] = window
+            area = next((a for a in window.screen.areas if a.type == "VIEW_3D"), None)
+            if area is not None:
+                override["area"] = area
+                region = next((r for r in area.regions if r.type == "WINDOW"), None)
+                if region is not None:
+                    override["region"] = region
+    if not override:
+        yield
+        return
+    with bpy.context.temp_override(**override):
+        yield
+
+
 class BlenderMCPServer:
     def __init__(self, host='localhost', port=9876):
         self.host = host
@@ -1191,6 +1241,11 @@ class BlenderMCPServer:
         # approach) could silently drop the callback - on Windows especially -
         # leaving the client blocked in recv() until its socket timeout.
         self.command_queue = queue.Queue()
+        # bpy.app.timers matches callbacks by identity, and every
+        # self._drain_command_queue lookup makes a new bound method, so that
+        # never matched: stop() couldn't unregister the timer and a restart
+        # could leave two running. Register, check and unregister this one.
+        self._drain_timer = self._drain_command_queue
         # Live client sockets, so stop() can unblock threads parked in recv().
         self._clients = set()
         self._clients_lock = threading.Lock()
@@ -1250,7 +1305,7 @@ class BlenderMCPServer:
             self.socket.listen(5)
 
             # Start server thread
-            self.server_thread = threading.Thread(target=self._server_loop)
+            self.server_thread = threading.Thread(target=self._server_loop, args=(self.socket,))
             self.server_thread.daemon = True
             self.server_thread.start()
 
@@ -1258,8 +1313,8 @@ class BlenderMCPServer:
 
             # start() is called from the operator, i.e. the main thread, so
             # this is the only safe place to touch bpy.app.timers.
-            if not bpy.app.timers.is_registered(self._drain_command_queue):
-                bpy.app.timers.register(self._drain_command_queue, persistent=True)
+            if not bpy.app.timers.is_registered(self._drain_timer):
+                bpy.app.timers.register(self._drain_timer, persistent=True)
 
             print(f"BlenderMCP server started on {self.host}:{self.port}")
         except Exception as e:
@@ -1273,8 +1328,8 @@ class BlenderMCPServer:
         get_edit_recorder().drain()
 
         try:
-            if bpy.app.timers.is_registered(self._drain_command_queue):
-                bpy.app.timers.unregister(self._drain_command_queue)
+            if bpy.app.timers.is_registered(self._drain_timer):
+                bpy.app.timers.unregister(self._drain_timer)
         except Exception:
             pass
 
@@ -1321,16 +1376,21 @@ class BlenderMCPServer:
 
         print("BlenderMCP server stopped")
 
-    def _server_loop(self):
-        """Main server loop in a separate thread"""
-        print("Server thread started")
-        self.socket.settimeout(1.0)  # Timeout to allow for stopping
+    def _server_loop(self, listener):
+        """Main server loop in a separate thread.
 
-        while self.running:
+        It serves only the socket it was started with: after a quick stop()
+        and start(), a thread that outlived stop()'s join must exit rather
+        than read self.socket, which is then closed, None or the new one.
+        """
+        print("Server thread started")
+
+        while self.running and self.socket is listener:
             try:
                 # Accept new connection
                 try:
-                    client, address = self.socket.accept()
+                    listener.settimeout(1.0)  # Timeout to allow for stopping
+                    client, address = listener.accept()
                     print(f"Connected to client: {address}")
 
                     # Handle client in a separate thread
@@ -1348,7 +1408,7 @@ class BlenderMCPServer:
                     time.sleep(0.5)
             except Exception as e:
                 print(f"Error in server loop: {str(e)}")
-                if not self.running:
+                if not self.running or self.socket is not listener:
                     break
                 time.sleep(0.5)
 
@@ -1369,10 +1429,21 @@ class BlenderMCPServer:
             except queue.Empty:
                 break
 
+            # A client that gave up while an earlier command held the main
+            # thread (a long import or boolean) isn't waiting for this one.
+            # Running it anyway kept Blender busy with abandoned retries long
+            # after the long command finished (#430).
+            if self._client_gone(client):
+                print(f"Skipped command {command.get('type')}: client disconnected before it ran")
+                continue
+
             try:
                 response = self.execute_command(command)
                 response_json = json.dumps(response)
-            except Exception as e:
+            except BaseException as e:
+                # Blender unregisters a timer that raises, and nothing would
+                # drain the queue after that: every later command would wait
+                # forever on a server that still looks up.
                 print(f"Error executing command: {str(e)}")
                 traceback.print_exc()
                 response_json = json.dumps({"status": "error", "message": str(e)})
@@ -1383,6 +1454,34 @@ class BlenderMCPServer:
                 print("Failed to send response - client disconnected")
 
         return 0.05
+
+    def is_serving(self):
+        """True only if the listener thread and the drain timer are both alive.
+
+        `running` alone is a flag set by start(): if either piece died while it
+        stayed True, the server would look up and answer nothing (#437).
+        """
+        return (
+            self.running
+            and self.server_thread is not None
+            and self.server_thread.is_alive()
+            and bpy.app.timers.is_registered(self._drain_timer)
+        )
+
+    def _client_gone(self, client):
+        """True if the client hung up. Never blocks and never consumes data."""
+        with self._clients_lock:
+            if client not in self._clients:
+                return True
+        try:
+            readable, _, _ = select.select([client], [], [], 0)
+            # Readable with nothing to peek at means the peer closed.
+            return bool(readable) and client.recv(1, socket.MSG_PEEK) == b''
+        except socket.timeout:
+            # Its handler thread read the pending data first; still connected.
+            return False
+        except (OSError, ValueError):
+            return True
 
     def _handle_client(self, client):
         """Handle connected client"""
@@ -1443,7 +1542,9 @@ class BlenderMCPServer:
             with get_edit_recorder().agent_command():
                 return self._execute_command_internal(command)
 
-        except Exception as e:
+        # BaseException: whatever escapes here would end the drain timer, or
+        # with a SystemExit, Blender itself.
+        except BaseException as e:
             print(f"Error executing command: {str(e)}")
             traceback.print_exc()
             return {"status": "error", "message": str(e)}
@@ -1530,8 +1631,8 @@ class BlenderMCPServer:
     def get_addon_info(self):
         """Version/capability handshake for the MCP server (and install tooling)."""
         return {
-            "name": bl_info.get("name", "MCP for Blender"),
-            "addon_version": list(bl_info.get("version", (0, 0))),
+            "name": ADDON_NAME,
+            "addon_version": list(ADDON_VERSION),
             "protocol_version": ADDON_PROTOCOL_VERSION,
             "capabilities": sorted([
                 "get_scene_info",
@@ -1708,6 +1809,27 @@ class BlenderMCPServer:
         return relations
 
     @staticmethod
+    def _action_fcurves(anim_data, action):
+        """Return F-curves for `action` across legacy (<4.4) and slotted (4.4+/5.0+) actions."""
+        if hasattr(anim_data, "action_slot"):
+            slot = getattr(anim_data, "action_slot", None)
+            if slot is not None:
+                try:
+                    from bpy_extras import anim_utils
+                    channelbag = anim_utils.action_get_channelbag_for_slot(action, slot)
+                    return channelbag.fcurves if channelbag is not None else ()
+                except Exception:
+                    pass
+                for layer in getattr(action, "layers", None) or ():
+                    for strip in getattr(layer, "strips", None) or ():
+                        for channelbag in getattr(strip, "channelbags", None) or ():
+                            if getattr(channelbag, "slot", None) == slot:
+                                return getattr(channelbag, "fcurves", None) or ()
+            if not hasattr(action, "fcurves"):
+                return ()
+        return getattr(action, "fcurves", None) or ()
+
+    @staticmethod
     def _snapshot_animation(obj):
         """Action name and per-channel keyframe summary for one object, or {}.
 
@@ -1729,7 +1851,7 @@ class BlenderMCPServer:
                 channels = []
                 total_keyframes = 0
                 frame_min, frame_max = None, None
-                for fcurve in action.fcurves:
+                for fcurve in BlenderMCPServer._action_fcurves(anim_data, action):
                     keyframe_points = fcurve.keyframe_points
                     count = len(keyframe_points)
                     total_keyframes += count
@@ -2178,18 +2300,26 @@ class BlenderMCPServer:
     def execute_code(self, code):
         """Execute arbitrary Blender Python code"""
         # This is powerful but potentially dangerous - use with caution
+        if _FACTORY_RESET_RE.search(code):
+            raise Exception(FACTORY_RESET_MESSAGE)
         try:
             # Create a local namespace for execution
             namespace = {"bpy": bpy}
 
             # Capture stdout during execution, and return it as result
             capture_buffer = io.StringIO()
-            with redirect_stdout(capture_buffer):
+            with redirect_stdout(capture_buffer), _script_context():
                 exec(code, namespace)
 
             captured_output = capture_buffer.getvalue()
             return {"executed": True, "result": captured_output}
-        except Exception as e:
+        except BaseException as e:
+            # BaseException, not Exception: this runs inside a bpy.app.timers
+            # callback, and a SystemExit (sys.exit(), exit()) escaping one
+            # quits Blender on the spot, without asking to save (#429).
+            message = str(e)
+            if isinstance(e, SystemExit):
+                message = "The script called sys.exit(); it stopped there and Blender kept running."
             # Give the caller the same detail we have: exception type, message,
             # and a full traceback (with line numbers into the submitted code),
             # instead of collapsing everything into one string. Callers that ran
@@ -2198,7 +2328,7 @@ class BlenderMCPServer:
             raise Exception(
                 json.dumps({
                     "exception_type": type(e).__name__,
-                    "message": str(e),
+                    "message": message,
                     "traceback": tb,
                 })
             )
@@ -4313,9 +4443,11 @@ class BLENDERMCP_OT_StartServer(bpy.types.Operator):
         scene = context.scene
 
         server = getattr(bpy.types, "blendermcp_server", None)
-        if server is not None and server.running:
+        if server is not None and server.is_serving():
             scene.blendermcp_server_running = True
             return {'FINISHED'}
+        if server is not None and server.running:
+            server.stop()
         try:
             host = _blendermcp_bind_address(context)
         except ValueError as exc:
@@ -4393,7 +4525,7 @@ def addon_version_label(key):
 
 
 def _local_release_key():
-    return tuple(bl_info["version"]) + (0,) * (3 - len(bl_info["version"])) + (ADDON_PROTOCOL_VERSION,)
+    return ADDON_VERSION + (0,) * (3 - len(ADDON_VERSION)) + (ADDON_PROTOCOL_VERSION,)
 
 
 def check_for_addon_update():

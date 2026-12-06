@@ -573,6 +573,9 @@ try:
         rx, ry = scene.render.resolution_x, scene.render.resolution_y
         s = max_size / max(rx, ry)
         w, h = max(1, int(rx * s)), max(1, int(ry * s))
+        if ARGS.get("frame") is not None:
+            # A key frame; the frame before is restored with everything else.
+            scene.frame_set(int(ARGS["frame"]))
         cv = camera_view(w, h)
         if cv is None:
             return {"error": "The scene has no camera. Add one or use mode='angles'."}
@@ -662,3 +665,4 @@ for name in ARGS["names"]:
                 "size": [round(hi[i] - lo[i], 3) for i in range(3)]})
 return out
 '''
+

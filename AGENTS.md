@@ -22,15 +22,20 @@ A fork of [ahujasid/blender-mcp](https://github.com/ahujasid/blender-mcp), the p
 published as **`mcp-for-blender`**. The package name, the `mcp-for-blender` command and the
 Blender addon name are unchanged, so this remains a drop-in replacement for the official
 build; only where `uv` reads the code from changes (this checkout, not PyPI). The tool
-surface differs by the telemetry, Premium/Tripo and 3D-generator removals listed below.
+surface differs by the telemetry, Premium/Tripo and generator (3D, image and video) removals
+listed below.
 
 - Remotes: `origin` = `git@github.com:NeedsChloesure/mcp-for-blender.git` (this fork),
   `upstream` = `https://github.com/ahujasid/blender-mcp.git`.
-- Version follows upstream: `pyproject.toml` is `2.3.0` and the addon protocol is `14` at the
+- Version follows upstream: `pyproject.toml` is `2.4.0` and the addon protocol is `14` at the
   time of writing. Keep the version equal to the upstream release merged into `main`; the
   sync workflow compares the two to decide when to open a PR. The protocol is this fork's own:
-  it stayed at `14` through the 2.3.0 merge because the addon's command surface didn't change,
-  while upstream's `16` counts generator commands this fork removes.
+  it stayed at `14` through the 2.3.0 and 2.4.0 merges because the addon's command surface
+  didn't change, while upstream's `16`/`17` count generator and image/video commands this fork
+  removes.
+- **Licence:** from 2.4.0 the combined work is GPL-3.0-or-later (`LICENSE`), following
+  upstream's 2.4.0 relicence. `LICENSE-MIT` keeps the MIT terms for releases up to 2.3.4 and
+  the contributions made under them. Do not relabel the tree MIT.
 - Not published to PyPI. Installation is covered in the README section "Installing this fork".
 
 ---
@@ -120,6 +125,15 @@ catalogues of existing CC0/CC-BY models and assets, not a service that bills per
 When a provider is removed, the MCP surface shrinks with it: the tool disappears, not just
 its dispatch branch. `tests/test_consolidated_tools.py` pins the exact model-facing tool set.
 
+### 4. Fork policy: no image or video generation
+
+Upstream 2.4.0 adds `generate_image` (Nano Banana) and `generate_video` (MiniMax H3) on
+fal.ai, routed through Premium with monthly generations or the user's own fal key. This fork
+drops both: the `#region Images and video` in the addon, its `get_media_status` /
+`create_media_job` / `poll_media_job` / `save_media_result` commands, `CONTROL_VIDEO` in
+`blender_scripts.py`, the server's media tools and helpers, and `tests/test_media.py`. They are
+the same paid, vendor-API generation surface as the 3D generators, and Premium is gone here.
+
 ---
 
 ## Change inventory
@@ -157,8 +171,10 @@ cp addon.py src/blender_mcp/bundled/addon.py
 | `README.md` | top rewritten for the fork: personal fork, install from this checkout (`uv tool install --editable`, `uvx --from`, git remote, `uv run --directory`), and a substitution rule for `uvx mcp-for-blender`; badges/supporters removed; telemetry section rewritten as "removed"; Premium section, Tripo and generator rows and sections, and their credentials rows removed too |
 | `.github/workflows/upstream-sync.yml` | **new**, fork-only: Mondays 06:17 UTC plus manual dispatch; compares `pyproject.toml` versions; creates `upstream-sync/<version>`; merges `upstream/main`, committing conflicts as-is; pushes and opens a PR. Optional `UPSTREAM_SYNC_TOKEN` secret |
 | `.gitignore` | no longer ignores `src/blender_mcp/config.py` (the fork's config module was removed) |
-| `pyproject.toml` | unchanged from upstream: same package name, `mcp-for-blender` entry point and version |
-| `tests/` | consent-prompt and Premium tests removed; screenshots asserted as file paths; `test_premium_guidance.py`, `test_generation.py`, `test_meshy.py`, `test_hunyuan_api_profile.py`, `test_hunyuan_import_security.py`, `test_addon_compat.py` and `test_process_bbox_validation.py` deleted (1,376 lines); `test_addon_updater.py` rewritten for the check-only updater; tool-set, instruction and compat-matrix expectations trimmed |
+| `pyproject.toml` | version, `license = "GPL-3.0-or-later"`, `license-files`, as upstream 2.4.0; same package name and `mcp-for-blender` entry point |
+| `LICENSE`, `LICENSE-MIT` | upstream 2.4.0's relicence: GPL-3.0-or-later now, MIT for releases up to 2.3.4 |
+| `src/blender_mcp/__main__.py` | **new**: `python -m blender_mcp`, from upstream (#439) |
+| `tests/` | consent-prompt and Premium tests removed; screenshots asserted as file paths; `test_premium_guidance.py`, `test_generation.py`, `test_meshy.py`, `test_hunyuan_api_profile.py`, `test_hunyuan_import_security.py`, `test_addon_compat.py` and `test_process_bbox_validation.py` deleted (1,376 lines); `test_addon_updater.py` rewritten for the check-only updater; tool-set, instruction and compat-matrix expectations trimmed. The 2.4.0 merge deletes `test_media.py` and `test_telemetry_version.py` the same way |
 
 ### 3D generators and the addon updater (removed 2026-10-25)
 
@@ -235,6 +251,7 @@ rows, sections, examples, credentials and environment variables.
 | `69cc1fb` | 2026-10-08 | Resolves the upstream 2.1.9 merge (drops Premium/Tripo, keeps the server refactor) |
 | `64560a9` | 2026-10-25 | Resolves the upstream 2.2.0 merge (keeps Meshy, no Premium/Tripo) |
 | — | 2026-11-16 | Resolves the upstream 2.3.0 merge (bind address + render default kept; generators, World Labs and the Claude plugin dropped) |
+| — | 2026-12-06 | Resolves the upstream 2.4.0 merge (GPL relicence and the bug fixes kept; image/video generators, `.codex/` relay and the Claude plugin dropped) |
 
 ---
 
@@ -298,7 +315,7 @@ This checkout has a local `.venv` (ignored by git). pytest is not a project depe
 
 ```bash
 uv pip install --python .venv/bin/python pytest
-.venv/bin/python -m pytest -q     # 418 passed, 1 skipped after the generator removal
+.venv/bin/python -m pytest -q     # 490 passed, 1 skipped after the 2.4.0 merge
 ```
 
 The addon cannot be imported without `bpy`; tests load it through stubs, which is why
@@ -334,8 +351,9 @@ the PR instead of failing the job.
 2. Check out the PR branch (`upstream-sync/<version>`) and find markers:
    `git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)'`
 3. Resolve by taking upstream's feature work while dropping Premium/Tripo/telemetry **and
-   every generator**. Upstream keeps adding provider work, so expect `generation.py`, the
-   `#region Hyper3D` / `Hunyuan3D` / `Meshy` blocks, `generate_3d`, World Labs
+   every generator** (3D, plus 2.4.0's image and video generation). Upstream keeps adding
+   provider work, so expect `generation.py`, the `#region Hyper3D` / `Hunyuan3D` / `Meshy`,
+   `#region Images and video`, `generate_3d`, `generate_image`, `generate_video`, World Labs
    (`generate_gaussian_world`, `worldlabs`), its tests and its README sections to come back in
    each sync: delete them again rather than resolving them. Also drop the Claude plugin
    (`.claude-plugin/`, `integrations/claude/`, `test_claude_plugin.py`): it vendors an upstream

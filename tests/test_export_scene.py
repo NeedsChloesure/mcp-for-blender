@@ -35,12 +35,16 @@ class _Objects:
 
 
 def _load_addon(monkeypatch, objects, selected, exports):
+<<<<<<< HEAD
     scene = types.SimpleNamespace(
         blendermcp_use_polyhaven=False,
         blendermcp_use_sketchfab=False,
         blendermcp_use_polypizza=False,
         objects=objects,
     )
+=======
+    scene = types.SimpleNamespace(objects=objects)
+>>>>>>> upstream/main
     bpy = types.ModuleType("bpy")
     bpy.context = types.SimpleNamespace(
         scene=scene,

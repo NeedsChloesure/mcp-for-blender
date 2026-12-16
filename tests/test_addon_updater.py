@@ -9,7 +9,7 @@ import types
 import pytest
 
 from conftest import ROOT_ADDON
-from test_polypizza import FakeResponse, _load_addon, _scene
+from test_polypizza import FakeResponse, _load_addon, _prefs
 
 SOURCE = ROOT_ADDON.read_text(encoding="utf-8")
 
@@ -24,8 +24,8 @@ def _with_version(version, protocol):
 
 @pytest.fixture
 def addon(monkeypatch):
-    module = _load_addon(monkeypatch, _scene())
-    module._addon_update.update(status="idle", version=None, error=None)
+    module = _load_addon(monkeypatch, _prefs())
+    module._addon_update.update(status="idle", version=None, source=None, error=None)
     return module
 
 

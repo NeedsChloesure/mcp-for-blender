@@ -33,6 +33,7 @@ HISTORY = {
     "aa592fa": "protocol 4: first with a version handshake",
     "f721eb5": "protocol 9: shipped up to 2.0.4",
     "8b4e062": "protocol 11: Premium",
+    "8bfd2ac": "protocol 19: 2.5.3, settings in preferences, the last before RenderBoy",
     "current": "this checkout",
 }
 
@@ -253,6 +254,19 @@ def test_asset_import_works_or_asks_for_an_update(addon):
         assert "install-addon" in reply, reply
 
 
+
+def test_render_cloud_works_or_asks_for_an_update(addon):
+    reply = _text(_run(server.render_cloud(None, frames="1", gpus=1, max_spend_usd=0.3, wait_seconds=10)))
+    assert reply and "Traceback" not in reply and "unexpected keyword" not in reply
+    if "renderboy_submit" not in addon.commands:
+        assert "install-addon" in reply, reply
+
+
+def test_render_cloud_resume_asks_an_older_addon_for_an_update(addon):
+    if "renderboy_resume" in addon.commands:
+        return  # this checkout: resume is tested against a fake RenderBoy in test_renderboy.py
+    reply = _text(_run(server.render_cloud(None, job="job_abc123", resume=True, wait_seconds=10)))
+    assert "install-addon" in reply and "Traceback" not in reply, reply
 # ------------------------------------------------------------ any server, new addon
 
 def test_current_addon_answers_every_command_released_servers_send():
@@ -260,11 +274,24 @@ def test_current_addon_answers_every_command_released_servers_send():
     assert not missing, f"Removing these breaks older servers: {sorted(missing)}"
 
 
-def _server_commands() -> set[str]:
-    """Command names this package can send, read from its source."""
+def _server_sources(ref: str | None = None) -> list[str]:
+    """This package's modules: in this checkout, or as released at `ref`."""
+    if ref is None:
+        return [path.read_text(encoding="utf-8") for path in (ROOT / "src" / "blender_mcp").glob("*.py")]
+    try:
+        names = subprocess.run(["git", "ls-tree", "--name-only", ref, "src/blender_mcp/"], cwd=ROOT,
+                               capture_output=True, text=True, check=True).stdout.split()
+        return [subprocess.run(["git", "show", f"{ref}:{name}"], cwd=ROOT, capture_output=True, text=True,
+                               check=True).stdout for name in names if name.endswith(".py")]
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip(f"the server at {ref} isn't available (shallow clone?)")
+
+
+def _server_commands(ref: str | None = None) -> set[str]:
+    """Command names this package can send, read from its source (at `ref`, if given)."""
     found = set()
-    for path in (ROOT / "src" / "blender_mcp").glob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    for source in _server_sources(ref):
+        for node in ast.walk(ast.parse(source)):
             if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) \
                     and isinstance(node.args[0].value, str):
                 name = getattr(node.func, "attr", None) or getattr(node.func, "id", None)
@@ -273,6 +300,36 @@ def _server_commands() -> set[str]:
     # get_{name}_status, built from a list.
     found.update(f"get_{n}_status" for n in ("polyhaven", "sketchfab", "polypizza"))
     return found
+
+
+# Released servers people may still run with a newer addon.
+RELEASED_SERVERS = {"8bfd2ac": "2.5.3, the last before RenderBoy"}
+
+
+# Commands this fork removed on purpose (generators, media and Premium); a
+# released upstream server may still send them, and the fork does not answer.
+FORK_REMOVED_COMMANDS = {
+    "create_hunyuan_job", "create_media_job", "create_meshy_job", "create_rodin_job",
+    "create_tripo_job", "create_worldlabs_job", "get_media_status", "get_meshy_status",
+    "get_tripo_status", "get_worldlabs_status", "import_generated_asset",
+    "import_generated_asset_hunyuan", "import_generated_asset_meshy", "import_generated_asset_tripo",
+    "import_worldlabs_world", "poll_hunyuan_job_status", "poll_media_job", "poll_meshy_job_status",
+    "poll_rodin_job_status", "poll_tripo_job_status", "poll_worldlabs_job", "refine_meshy_job",
+    "save_media_result",
+}
+
+
+@pytest.mark.parametrize("ref", list(RELEASED_SERVERS))
+def test_current_addon_serves_a_released_server(ref):
+    sent = _server_commands(ref) - FORK_REMOVED_COMMANDS
+    current = _addon_source("current")
+    missing = sent - _commands(current)
+    assert not missing, f"Removing these breaks the {RELEASED_SERVERS[ref]} server: {sorted(missing)}"
+    # Nor may a command stop taking an argument that server sends.
+    before, now = _signatures(_addon_source(ref)), _signatures(current)
+    narrowed = sorted(c for c in sent if before.get(c) is not None and now.get(c) is not None
+                      and not before[c] <= now[c])
+    assert not narrowed, f"These take fewer arguments than the {RELEASED_SERVERS[ref]} server sends: {narrowed}"
 
 
 def test_every_command_the_server_sends_exists_in_the_current_addon():

@@ -9,7 +9,7 @@ from blender_mcp.openai_apps import is_app_only
 
 MODEL_TOOLS = {
     "get_addon_status", "disable_telemetry", "get_scene_info", "execute_blender_code",
-    "look", "search_assets", "import_asset",
+    "look", "render_cloud", "search_assets", "import_asset",
 }
 
 

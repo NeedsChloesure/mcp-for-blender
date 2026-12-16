@@ -281,6 +281,7 @@ The addon starts its server when Blender opens. To check, press `N` in the 3D vi
 | **Visual verification** | Multi-angle, camera, wireframe, X-ray and animation-strip views, plus renders, so the AI checks its own work |
 | **Code execution** | The AI writes Blender Python directly |
 | **Asset libraries** | Poly Haven assets, Sketchfab models and Poly Pizza low-poly models |
+| **Cloud rendering** | Final renders with Cycles on RenderBoy cloud GPUs, paid from your RenderBoy credit |
 
 ## Components
 
@@ -710,7 +711,7 @@ This updates the MCP server (refreshing uv's cached copy, or upgrading a `uv too
 
 If a client is still set up with the old `blender-mcp` package name, `update` says so; `uvx mcp-for-blender setup` switches it over.
 
-> **Note:** the MCP server never modifies your Blender addon files on its own. When it starts, it checks whether the installed addon is behind the bundled copy and logs how to update; `update` and `install-addon` are what actually write. The sidebar's own "check for updates" only looks at this fork's `main` and links to the file: it never downloads or installs anything.
+> **Note:** the MCP server never modifies your Blender addon files on its own. When it starts, it checks whether the installed addon is behind the bundled copy and logs how to update; `update` and `install-addon` are what actually write, and the AI runs `update` only when you ask it to. The sidebar's own "check for updates" only looks at this fork's `main` and links to the file: it never downloads or installs anything.
 
 ---
 
@@ -734,7 +735,7 @@ Once the config file has been set on Claude, and the addon is running on Blender
 
 ### Capabilities
 
-The AI writes Blender Python itself for modelling, layout, materials, animation, rigging and retopology. The MCP adds what Python can't do on its own, as seven tools:
+The AI writes Blender Python itself for modelling, layout, materials, animation, rigging and retopology. The MCP adds what Python can't do on its own, as eight tools:
 
 | Tool | What it's for |
 |---|---|
@@ -742,28 +743,36 @@ The AI writes Blender Python itself for modelling, layout, materials, animation,
 | `look` | See the result from the `viewport`, `camera`, `angles` (auto-framed multi-view sheet, any direction) or `frames` (animation strip), drawn `solid`, `material`, `rendered`, `wireframe` or `xray`; or show a render or image file |
 | `get_scene_info` | Compact scene summary, one line per object with the fields you pick (placement, materials, topology, weights, ...); drill in with `root` or `query` |
 | `search_assets` / `import_asset` | [Poly Haven](https://polyhaven.com/) HDRIs, textures and models, [Sketchfab](https://sketchfab.com/) models, [Poly Pizza](https://poly.pizza/) low-poly models |
-| `get_addon_status` | Blender version, addon version, and which asset libraries are switched on |
+| `render_cloud` | The final render: the scene with Cycles on cloud GPUs through [RenderBoy](https://renderboy.dev/?ref=mcp-for-blender), paid from your RenderBoy credit, with the frames downloaded next to the .blend |
+| `get_addon_status` | Blender version, addon version, and which asset libraries and renderers are switched on |
 | `disable_telemetry` | Data collection controls (a no-op: this fork has no telemetry) |
 
-#### Images and video (fal.ai)
+#### RenderBoy
 
-`generate_image` makes images with Google's Nano Banana: concept art, references to model from (pass one to
-`generate_3d`), or the shot through the scene camera finished into a realistic still that keeps its layout.
-`generate_video` renders the scene camera's animation as a quick flat-shaded layout video (up to 15 seconds)
-and has [MiniMax H3 Max](https://fal.ai/models/minimax/h3-max/3d-to-video) turn it into a realistic video,
-keeping the camera, motion, timing and placement. A still from `generate_image` makes a good look reference for it.
-Before any video, the AI shows you a style frame and key frames made with `generate_image` to approve,
-and asks which resolution to use (480p, 768p or 1080p).
-Both are saved as files, in a `generated` folder next to the .blend (a temporary folder until the .blend is saved);
-nothing is added to the scene.
+[RenderBoy](https://renderboy.dev/?ref=mcp-for-blender) renders the open scene with Cycles on cloud GPUs, paid from your own
+RenderBoy credit. Tick **RenderBoy** under **Cloud Rendering** in the sidebar and click **Connect RenderBoy**:
+your browser opens with a code to approve, and there is no key to copy. The switch and the sign-in are kept in the
+add-on preferences, so they hold for every .blend you open. The sidebar then shows your credit, the
+render in progress (with its job page and **Cancel**) or the last result, and **Add credit** and **Disconnect**.
 
-They run through [Premium](#premium) with no key, or on your own [fal.ai API key](https://fal.ai/dashboard/keys).
-Through Premium, an image is Nano Banana Pro and uses one standard generation (every plan), and a video uses
-high-quality generations by resolution: 480p 1, 768p 2, 1080p 3 (Pro and up).
-On your own key, images use the sidebar's model, Nano Banana Pro (default) or Nano Banana 2, and a video costs
-about $0.75-$1.25 at 480p (fal's H3 price: $0.50 a request plus $0.05 a second, 5 seconds minimum).
-Tick **Images (Nano Banana)** and **Video (H3)** under **3D Blockout to Video** in the sidebar, pick a **Resolution**,
-and paste the key.
+Ask for the final render ("render frames 1-120 in the cloud with 4 GPUs, at most $5") and the AI asks you to
+confirm the frames, GPUs and spend limit first, since every render is a paid job; previews stay free and local.
+`render_cloud` saves a copy of the scene, packs its files, bakes its simulations and removes the addon's API keys
+from that copy in a background Blender, then uploads it; your open file is not changed. When the render ends, every
+frame (and the video, when the scene outputs a movie) is downloaded into `renders/<job id>/` next to the .blend, and
+the video or first frame is loaded into Blender, shown in an Image Editor if you have one open. The AI gets the
+path of the first frame and opens it with its file-reading tool. A long render
+returns a handle the AI passes back to keep waiting. RenderBoy reads files saved by Blender 4.0 to 5.3, and
+renders Cycles only.
+
+A scene that runs out of memory can be rendered again with more memory per GPU (`memory_gib`, at a higher rate per
+GPU hour, for accounts that have added credit), and one whose frames take too long with a higher time limit per
+frame (`max_frame_minutes`). A render that stopped at its spend limit, ran out of credit, was cancelled or failed
+through RenderBoy's fault can be resumed: it continues the same uploaded scene and renders only the frames it hasn't
+stored, and the frames already downloaded aren't downloaded again.
+
+The token is kept in the add-on preferences only, never in a .blend. For headless setups, set
+`BLENDERMCP_RENDERBOY_TOKEN` to a token made on RenderBoy's Settings page.
 
 #### Poly Haven
 
@@ -861,6 +870,7 @@ You can store these values there so they survive Blender restarts:
 
 - Sketchfab API Key
 - Poly Pizza API Key
+- RenderBoy token (set for you by **Connect RenderBoy**)
 
 For headless setups or CI, credentials can also be injected by environment variables:
 
@@ -868,6 +878,7 @@ For headless setups or CI, credentials can also be injected by environment varia
 |---|
 | `BLENDERMCP_SKETCHFAB_API_KEY` |
 | `BLENDERMCP_POLYPIZZA_API_KEY` |
+| `BLENDERMCP_RENDERBOY_TOKEN` |
 
 ---
 

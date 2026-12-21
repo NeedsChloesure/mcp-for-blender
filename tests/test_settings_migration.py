@@ -82,6 +82,23 @@ def _fresh_prefs(prefs):
         setattr(prefs, name, False)
     for service in KEYS:
         setattr(prefs, f"{service}_api_key", "")
+<<<<<<< HEAD
+=======
+    for name in ("secret_id", "secret_key", "api_url"):
+        setattr(prefs, f"hunyuan3d_{name}", "")
+    prefs.tripo_domain = "ai"
+    prefs.hyper3d_mode = "MAIN_SITE"
+    prefs.hunyuan3d_mode = "LOCAL_API"
+    prefs.hunyuan3d_intl_pro = False
+    prefs.hunyuan3d_guidance_scale = 5.5
+    prefs.hunyuan3d_num_inference_steps = 20
+    prefs.hunyuan3d_octree_resolution = 256
+    prefs.hunyuan3d_texture = False
+    prefs.tripo_model = "v3.5-20261108"
+    prefs.meshy_model = "meshy-7.5"
+    prefs.fal_image_model = "nano-banana-pro"
+    prefs.fal_video_resolution = "480p"
+>>>>>>> upstream/main
     prefs.port = 9876
     prefs.auto_start_server = True
     prefs.settings_migrated = False
@@ -171,12 +188,38 @@ def test_a_file_without_old_settings_leaves_the_migration_for_a_later_one(blende
     assert blender.prefs.settings_migrated is True
 
 
+<<<<<<< HEAD
 def test_invalid_old_values_are_skipped(blender):
     _migrate(blender,
              _Scene({"blendermcp_port": "9999", "blendermcp_use_polypizza": "yes"}),
              _Scene({"blendermcp_port": 9001}))
 
     assert blender.prefs.use_polypizza is False
+=======
+def test_enum_settings_stored_as_numbers_map_to_identifiers(blender):
+    # Without the property registered, Blender hands back an enum's number.
+    _migrate(blender, _Scene({
+        "blendermcp_tripo_model": 1,          # TRIPO_MODEL_NUMBERS: P2-20260801
+        "blendermcp_meshy_model": 1,          # MESHY_MODEL_NUMBERS: meshy-6
+        "blendermcp_hyper3d_mode": 1,         # second item: FAL_AI
+        "blendermcp_fal_video_resolution": 2,
+    }))
+    assert blender.prefs.tripo_model == "P2-20260801"
+    assert blender.prefs.meshy_model == "meshy-6"
+    assert blender.prefs.hyper3d_mode == "FAL_AI"
+    assert blender.prefs.fal_video_resolution == "1080p"
+
+
+def test_invalid_old_values_are_skipped(blender):
+    _migrate(blender,
+             _Scene({"blendermcp_meshy_model": "meshy-0-retired", "blendermcp_hunyuan3d_mode": 7,
+                     "blendermcp_port": "9999", "blendermcp_hunyuan3d_texture": "yes"}),
+             _Scene({"blendermcp_port": 9001}))
+
+    assert blender.prefs.meshy_model == "meshy-7.5"
+    assert blender.prefs.hunyuan3d_mode == "LOCAL_API"
+    assert blender.prefs.hunyuan3d_texture is False
+>>>>>>> upstream/main
     # The first scene's port wasn't a number, so the next scene's is used.
     assert blender.prefs.port == 9001
 

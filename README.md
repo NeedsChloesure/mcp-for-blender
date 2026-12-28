@@ -280,8 +280,17 @@ The addon starts its server when Blender opens. To check, press `N` in the 3D vi
 | **Material control** | Apply and modify materials and colors |
 | **Visual verification** | Multi-angle, camera, wireframe, X-ray and animation-strip views, plus renders, so the AI checks its own work |
 | **Code execution** | The AI writes Blender Python directly |
+<<<<<<< HEAD
 | **Asset libraries** | Poly Haven assets, Sketchfab models and Poly Pizza low-poly models |
 | **Cloud rendering** | Final renders with Cycles on RenderBoy cloud GPUs, paid from your RenderBoy credit |
+=======
+| **Asset & model generation** | Poly Haven assets, Sketchfab models, Poly Pizza low-poly models, AI-generated 3D models via Meshy, Tripo, Hyper3D Rodin and Hunyuan3D, and whole Gaussian-splat worlds via World Labs Atlas |
+| **Images & video** | Images with Nano Banana, and the camera's animation turned into a realistic video with MiniMax H3, saved as files |
+
+## Premium
+
+Generate AI 3D models (Meshy, Hunyuan3D, Tripo, Hyper3D Rodin), World Labs Atlas worlds, images (Nano Banana) and videos from your Blender blockouts (H3) straight from Blender without bringing your own API keys. [More details](https://www.mcp-for-blender.com/premium?ref=readme)
+>>>>>>> upstream/main
 
 ## Components
 
@@ -735,17 +744,104 @@ Once the config file has been set on Claude, and the addon is running on Blender
 
 ### Capabilities
 
+<<<<<<< HEAD
 The AI writes Blender Python itself for modelling, layout, materials, animation, rigging and retopology. The MCP adds what Python can't do on its own, as eight tools:
+=======
+The AI writes Blender Python itself for modelling, layout, materials, animation, rigging and retopology. The MCP adds what Python can't do on its own, as fourteen tools:
+>>>>>>> upstream/main
 
 | Tool | What it's for |
 |---|---|
 | `execute_blender_code` | Run Python in your live Blender |
 | `look` | See the result from the `viewport`, `camera`, `angles` (auto-framed multi-view sheet, any direction) or `frames` (animation strip), drawn `solid`, `material`, `rendered`, `wireframe` or `xray`; or show a render or image file |
 | `get_scene_info` | Compact scene summary, one line per object with the fields you pick (placement, materials, topology, weights, ...); drill in with `root` or `query` |
+<<<<<<< HEAD
 | `search_assets` / `import_asset` | [Poly Haven](https://polyhaven.com/) HDRIs, textures and models, [Sketchfab](https://sketchfab.com/) models, [Poly Pizza](https://poly.pizza/) low-poly models |
 | `render_cloud` | The final render: the scene with Cycles on cloud GPUs through [RenderBoy](https://renderboy.dev/?ref=mcp-for-blender), paid from your RenderBoy credit, with the frames downloaded next to the .blend |
 | `get_addon_status` | Blender version, addon version, and which asset libraries and renderers are switched on |
 | `disable_telemetry` | Data collection controls (a no-op: this fork has no telemetry) |
+=======
+| `generate_3d` | One call to generate and import a model with Tripo, Hunyuan3D, Hyper3D Rodin or Meshy. Premium generators are preferred automatically |
+| `rig_model` | Rig a mesh with a skeleton and skin weights. Models Tripo or Meshy generated are rigged by that service (your key or Premium); anything else is rigged in Blender, unless you ask for Tripo or Meshy |
+| `generate_gaussian_world` | Generate a whole explorable environment with World Labs Atlas and import it as Gaussian splats (Blender 5.3+) |
+| `generate_image` | Generate an image with Nano Banana from a prompt and images, or finish the shot through the scene camera into a realistic still; saved as a PNG |
+| `generate_video` | Turn the animation seen through the scene camera into a realistic video with MiniMax H3 Max; saved as an MP4 |
+| `render_cloud` | The final render: the scene with Cycles on cloud GPUs through [RenderBoy](https://renderboy.dev/?ref=mcp-for-blender), paid from your RenderBoy credit, with the frames downloaded next to the .blend |
+| `search_assets` / `import_asset` | [Poly Haven](https://polyhaven.com/) HDRIs, textures and models, [Sketchfab](https://sketchfab.com/) models, [Poly Pizza](https://poly.pizza/) low-poly models |
+| `get_addon_status` | Blender version, addon version, and which libraries, generators and renderers are switched on |
+| `disable_telemetry`, `record_trajectory_feedback` | Data collection controls |
+
+#### Hunyuan3D on Tencent Cloud (Official API mode)
+
+Which Tencent Cloud service the addon must call depends on where your account lives:
+
+| Account | Service the addon calls | Region | Sidebar toggle |
+|---|---|---|---|
+| Mainland (cloud.tencent.com) | AI3D 3.0 (`ai3d`, version `2025-05-13`) | `ap-guangzhou` | leave **International (Pro) account** off (default) |
+| International (tencentcloud.com), *Hunyuan-to-3D (Professional)* | `hunyuan`, version `2023-09-01`, PBR enabled | `ap-singapore` | tick **International (Pro) account** |
+
+International credentials sent to the mainland endpoint fail with `AuthFailure.SignatureFailure` or
+`ResourceUnavailable`, so tick the toggle when your SecretId/SecretKey come from tencentcloud.com.
+The toggle sits under **Tencent Hunyuan 3D → Official API** in the sidebar.
+
+#### Tripo
+
+[Tripo](https://www.tripo3d.ai/) generates textured 3D models from a text prompt or a reference image.
+It runs through [Premium](#premium) with no key, or on your own Tripo API key.
+Through Premium, standard quality is H3.5 and high quality is P2.0, from text or an image.
+[Get a Tripo API key](https://developers.tripo3d.ai/en/keys).
+Tick **Tripo** under **AI Model Generation** in the sidebar, choose a **Model**, and paste the key.
+The models are H3.5 (the default), H3.1, and P2.0.
+For a [tripo3d.com](https://www.tripo3d.com/) (China) account, set **Tripo Domain** to `.com` in the add-on preferences.
+
+#### Meshy
+
+[Meshy](https://www.meshy.ai/) generates textured 3D models from a text prompt or a reference image,
+sized to real-world height with the origin at the bottom, so models arrive standing on the ground at a plausible size.
+It runs through [Premium](#premium) with no key, or on your own Meshy API key.
+Through Premium, Meshy uses its latest model and each model counts as one standard generation.
+Your own API key needs a paid Meshy plan:
+[get a Meshy API key](https://www.meshy.ai/developers/keys?utm_source=mcp-for-blender&utm_medium=integration&utm_campaign=blender-addon).
+Tick **Meshy** under **AI Model Generation** in the sidebar, choose a **Model**, and paste the key.
+The models are Meshy 7.5 (the default, with the finest detail), Meshy 7.1, Meshy 6, and Meshy T3 Preview,
+which makes a clean low-poly mesh of mostly quads. The add-on imports T3 Preview models as FBX files, which keep the quads;
+GLB files split each quad into two triangles. If Blender's FBX importer add-on is turned off, it imports the GLB.
+On your own key, ask for a character "in an A-pose" or "in a T-pose" and Meshy generates it in that pose, ready to rig.
+
+#### World Labs
+
+[World Labs Atlas](https://atlas.worldlabs.ai/) generates a whole explorable world from a text prompt or
+an image. The add-on poses the image, has Atlas generate views around the scene in three rounds, and
+reconstructs Gaussian splats from all of them, which arrive with the ground at z=0 in roughly metres.
+It needs Blender 5.3 or newer, which imports and renders splats; on older versions the option is greyed out.
+`quality="standard"` (the default) makes a draft world in about 3 minutes; `"high"` refines it, which
+takes 20 to 40 minutes and costs more.
+It runs through [Premium](#premium) with no key, or on your own World Labs Atlas API key.
+[Get an Atlas API key](https://atlas.worldlabs.ai/developers) with the tasks, operations and assets
+permissions; an admin must set the account's region in the Atlas web app first. Marble keys don't work.
+Tick **World Labs Atlas** under **Gaussian Worlds** in the sidebar and paste the key.
+On your own key, a folder of up to 4 photos of the same place, taken from different spots, makes one world.
+
+#### Images and video (fal.ai)
+
+`generate_image` makes images with Google's Nano Banana: concept art, references to model from (pass one to
+`generate_3d`), or the shot through the scene camera finished into a realistic still that keeps its layout.
+`generate_video` renders the scene camera's animation as a quick flat-shaded layout video (up to 15 seconds)
+and has [MiniMax H3 Max](https://fal.ai/models/minimax/h3-max/3d-to-video) turn it into a realistic video,
+keeping the camera, motion, timing and placement. A still from `generate_image` makes a good look reference for it.
+Before any video, the AI shows you a style frame and key frames made with `generate_image` to approve,
+and asks which resolution to use (480p, 768p or 1080p).
+Both are saved as files, in a `generated` folder next to the .blend (a temporary folder until the .blend is saved);
+nothing is added to the scene.
+
+They run through [Premium](#premium) with no key, or on your own [fal.ai API key](https://fal.ai/dashboard/keys).
+Through Premium, an image is Nano Banana Pro and uses one standard generation (every plan), and a video uses
+high-quality generations by resolution: 480p 1, 768p 2, 1080p 3 (Pro and up).
+On your own key, images use the sidebar's model, Nano Banana Pro (default) or Nano Banana 2, and a video costs
+about $0.75-$1.25 at 480p (fal's H3 price: $0.50 a request plus $0.05 a second, 5 seconds minimum).
+Tick **Images (Nano Banana)** and **Video (H3)** under **3D Blockout to Video** in the sidebar, pick a **Resolution**,
+and paste the key.
+>>>>>>> upstream/main
 
 #### RenderBoy
 
@@ -765,8 +861,10 @@ path of the first frame and opens it with its file-reading tool. A long render
 returns a handle the AI passes back to keep waiting. RenderBoy reads files saved by Blender 4.0 to 5.3, and
 renders Cycles only.
 
-A scene that runs out of memory can be rendered again with more memory per GPU (`memory_gib`, at a higher rate per
-GPU hour, for accounts that have added credit), and one whose frames take too long with a higher time limit per
+A render can ask for another of RenderBoy's machines (`machine`) or for more memory per GPU (`memory_gib`), for a
+scene that runs out of memory, each at its own rate per GPU hour: [the pricing page](https://renderboy.dev/pricing?ref=mcp-for-blender)
+lists them. RenderBoy decides which there are, so a new one needs no update of the addon, and refuses one it doesn't
+have before anything is uploaded. A render whose frames take too long can be given a higher time limit per
 frame (`max_frame_minutes`). A render that stopped at its spend limit, ran out of credit, was cancelled or failed
 through RenderBoy's fault can be resumed: it continues the same uploaded scene and renders only the frames it hasn't
 stored, and the frames already downloaded aren't downloaded again.
@@ -870,6 +968,16 @@ You can store these values there so they survive Blender restarts:
 
 - Sketchfab API Key
 - Poly Pizza API Key
+<<<<<<< HEAD
+=======
+- Hyper3D API Key
+- Hunyuan3D SecretId / SecretKey
+- Hunyuan3D API URL
+- Meshy API Key
+- Tripo API Key
+- World Labs Atlas API Key
+- fal.ai API Key (images and video)
+>>>>>>> upstream/main
 - RenderBoy token (set for you by **Connect RenderBoy**)
 
 For headless setups or CI, credentials can also be injected by environment variables:
@@ -878,6 +986,17 @@ For headless setups or CI, credentials can also be injected by environment varia
 |---|
 | `BLENDERMCP_SKETCHFAB_API_KEY` |
 | `BLENDERMCP_POLYPIZZA_API_KEY` |
+<<<<<<< HEAD
+=======
+| `BLENDERMCP_HYPER3D_API_KEY` |
+| `BLENDERMCP_HUNYUAN3D_SECRET_ID` |
+| `BLENDERMCP_HUNYUAN3D_SECRET_KEY` |
+| `BLENDERMCP_HUNYUAN3D_API_URL` |
+| `BLENDERMCP_MESHY_API_KEY` |
+| `BLENDERMCP_TRIPO_API_KEY` |
+| `BLENDERMCP_WORLDLABS_API_KEY` |
+| `BLENDERMCP_FAL_API_KEY` |
+>>>>>>> upstream/main
 | `BLENDERMCP_RENDERBOY_TOKEN` |
 
 ---
